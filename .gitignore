@@ -11,6 +11,9 @@
 **/__pycache__/
 **/.pytest_cache/
 
+# Pixi environments
+**/.pixi/
+
 # Node.js
 **/node_modules/
 
@@ -30,3 +33,23 @@
 **/*.crt
 **/*.p12
 **/*.pfx
+
+# ROS 2 workspace artifacts
+/software/ros2_ws/build/
+/software/ros2_ws/install/
+/software/ros2_ws/log/
+/software/ros2_ws/build-pixi/
+/software/ros2_ws/install-pixi/
+/software/ros2_ws/log-pixi/
+
+# ROS 2 experimental traces
+startup_trace*.csv
+
+# Local settings and measurement exports
+.env
+.env.*
+!.env.example
+**/captures/
+**/*.mcap
+**/*.db3
+/tools/odesc/*.csv

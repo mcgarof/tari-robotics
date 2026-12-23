@@ -5,6 +5,7 @@
 #include "observability/FlightRecorder.h"
 #include "observability/FlightRecorderPublisher.h"
 #include "observability/NonBlockingWriter.h"
+#include "observability/PublishResult.h"
 
 template <typename Sample, std::size_t Capacity>
 class FlightDumpPublisher
@@ -24,24 +25,36 @@ public:
     {
         publisher_.reset();
         writer_.reset();
-        active_ = false;
+        publishedRecordCount_ = 0;
+        result_ = PublishResult::IDLE;
     }
 
     bool start()
     {
-        if (active_)
+        if (active())
             return false;
 
         publisher_.reset();
         writer_.reset();
-        active_ = true;
+        publishedRecordCount_ = 0;
+        result_ = PublishResult::IN_PROGRESS;
 
         return true;
     }
 
+    PublishResult result() const
+    {
+        return result_;
+    }
+
+    std::size_t publishedRecordCount() const
+    {
+        return publishedRecordCount_;
+    }
+
     bool active() const
     {
-        return active_;
+        return result_ == PublishResult::IN_PROGRESS;
     }
 
     template <typename Transport>
@@ -49,7 +62,7 @@ public:
         const FlightRecorder<Sample, Capacity>& recorder,
         Transport& transport)
     {
-        if (!active_)
+        if (!active())
             return;
 
         // A serialized sample is currently being transmitted.
@@ -62,6 +75,7 @@ public:
         // The previous sample has now been transmitted completely.
         if (writer_.complete())
         {
+            ++publishedRecordCount_;
             publisher_.markPublished();
             writer_.reset();
         }
@@ -71,7 +85,7 @@ public:
         // No more samples: dump completed.
         if (!publisher_.next(recorder, sample))
         {
-            active_ = false;
+            result_ = PublishResult::COMPLETED;
             return;
         }
 
@@ -85,13 +99,13 @@ public:
         {
             // Serialization failure: abort the dump rather
             // than silently skipping a sample.
-            active_ = false;
+            result_ = PublishResult::FAILED;
             return;
         }
 
         if (!writer_.begin(buffer_, length))
         {
-            active_ = false;
+            result_ = PublishResult::FAILED;
             return;
         }
 
@@ -108,5 +122,6 @@ private:
 
     char buffer_[kBufferSize]{};
 
-    bool active_ = false;
+    PublishResult result_ = PublishResult::IDLE;
+    std::size_t publishedRecordCount_ = 0;
 };

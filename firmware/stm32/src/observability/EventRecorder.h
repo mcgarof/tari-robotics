@@ -53,6 +53,10 @@ public:
         return true;
     }
 
+    uint32_t nextSequence() const {
+        return nextSequence_;
+    }
+
     void clear() {
         head_ = 0;
         size_ = 0;

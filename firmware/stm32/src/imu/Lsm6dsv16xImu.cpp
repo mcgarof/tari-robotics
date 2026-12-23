@@ -20,10 +20,10 @@ Lsm6dsv16xImu::Lsm6dsv16xImu(uint8_t chipSelectPin)
 
 bool Lsm6dsv16xImu::begin()
 {
-    SPI.begin();
-
-    pinMode(chipSelectPin_, OUTPUT);
     digitalWrite(chipSelectPin_, HIGH);
+    pinMode(chipSelectPin_, OUTPUT);
+
+    SPI.begin();
 
     if (!sensor_.begin(chipSelectPin_))
     {

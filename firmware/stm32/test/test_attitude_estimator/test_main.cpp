@@ -1,3 +1,4 @@
+#include <cmath>
 #include <unity.h>
 
 #include "control/AttitudeEstimator.h"
@@ -31,7 +32,7 @@ void test_initial_pitch_is_estimated_from_accelerometer()
     AttitudeEstimator estimator;
 
     const ImuSample sample{
-        .accelX = 4.903325f,
+        .accelX = -4.903325f,
         .accelY = 0.0f,
         .accelZ = 8.4928f,
         .gyroX = 0.0f,
@@ -251,7 +252,7 @@ void test_reset_reinitializes_attitude()
 
     // After reset, the robot is at a new physical pitch: +30 degrees.
     const ImuSample newSample{
-        .accelX = 4.903325f,
+        .accelX = -4.903325f,
         .accelY = 0.0f,
         .accelZ = 8.4928f,
         .gyroX = 0.0f,
@@ -461,7 +462,7 @@ void test_tilted_one_g_acceleration_is_trusted()
     constexpr float g = 9.80665f;
 
     ImuSample sample{
-        .accelX = 0.5f * g,       // sin(30°)
+        .accelX = 0.5f * g,       // -sin(-30°)
         .accelY = 0.0f,
         .accelZ = 0.8660254f * g, // cos(30°)
         .gyroX = 0.0f,
@@ -473,12 +474,65 @@ void test_tilted_one_g_acceleration_is_trusted()
         estimator.update(sample, 0.01f);
 
     constexpr float expectedPitch =
-        0.5235988f; // 30° in radians
+        -0.5235988f; // -30° in radians
 
     TEST_ASSERT_FLOAT_WITHIN(
         0.0001f,
         expectedPitch,
         state.pitch);
+}
+
+namespace
+{
+// Pure rotation about the IMU's Y axis, with no translation at the sensor.
+ImuSample pitchSample(float angle, float rate)
+{
+    constexpr float g = 9.80665f;
+    ImuSample sample{};
+    sample.accelX = -g * std::sin(angle);
+    sample.accelZ = g * std::cos(angle);
+    sample.gyroY = rate;
+    return sample;
+}
+
+void checkPitchRotationAndHold(float rate)
+{
+    constexpr float dt = 0.001f;
+    constexpr int steps = 500;
+    AttitudeEstimator estimator;
+    estimator.update(pitchSample(0.0f, 0.0f), dt);
+
+    for (int i = 1; i <= steps; ++i)
+    {
+        const float angle = rate * dt * i;
+        const auto state = estimator.update(pitchSample(angle, rate), dt);
+        TEST_ASSERT_FLOAT_WITHIN(0.0001f, rate, state.pitchRate);
+        TEST_ASSERT_FLOAT_WITHIN(0.0001f, angle, state.pitch);
+    }
+
+    // Hold for four filter time constants. The accelerometer alone must
+    // agree with the integrated rotation once the gyro returns to zero.
+    const float finalAngle = rate * dt * steps;
+    const auto stationary = pitchSample(finalAngle, 0.0f);
+    AttitudeEstimator fromRest;
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, finalAngle, fromRest.update(stationary, dt).pitch);
+    for (int i = 0; i < 2000; ++i)
+    {
+        const auto state = estimator.update(stationary, dt);
+        TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, state.pitchRate);
+        TEST_ASSERT_FLOAT_WITHIN(0.0001f, finalAngle, state.pitch);
+    }
+}
+}
+
+void test_positive_pitch_rotation_and_hold()
+{
+    checkPitchRotationAndHold(1.0f);
+}
+
+void test_negative_pitch_rotation_and_hold()
+{
+    checkPitchRotationAndHold(-1.0f);
 }
 
 void test_estimator_is_not_initialized_at_startup()
@@ -563,6 +617,8 @@ int main()
     RUN_TEST(test_large_acceleration_uses_gyro_only);
     RUN_TEST(test_low_acceleration_uses_gyro_only);
     RUN_TEST(test_tilted_one_g_acceleration_is_trusted);
+    RUN_TEST(test_positive_pitch_rotation_and_hold);
+    RUN_TEST(test_negative_pitch_rotation_and_hold);
     RUN_TEST(test_estimator_is_not_initialized_at_startup);
     RUN_TEST(test_untrusted_acceleration_does_not_initialize_estimator);
     RUN_TEST(test_trusted_acceleration_initializes_estimator);

@@ -10,6 +10,13 @@ constexpr float kWheelSpeedScale = 100.0f;   // rad/s -> 0.01 rad/s
 constexpr float kTorqueScale = 1000.0f;      // N·m -> mN·m
 constexpr float kVelocityScale = 1000.0f;    // m/s -> mm/s
 
+// Encoded units advertised by the flight record schemas.
+inline constexpr char kAngleEncodedUnit[] = "mrad";
+inline constexpr char kAngularRateEncodedUnit[] = "mrad/s";
+inline constexpr char kWheelSpeedEncodedUnit[] = "0.01rad/s";
+inline constexpr char kTorqueEncodedUnit[] = "mNm";
+inline constexpr char kVelocityEncodedUnit[] = "mm/s";
+
 constexpr int16_t kInvalidFlightValue =
     std::numeric_limits<int16_t>::min();
 

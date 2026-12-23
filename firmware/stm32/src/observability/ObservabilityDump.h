@@ -5,7 +5,12 @@ enum class ObservabilityDumpState
     IDLE,
     EVENTS,
     FAST,
-    SLOW
+    SLOW,
+    CAN_STATS,
+    COMMANDS,
+    PARAM_DESCRIPTORS,
+    RECORD_SCHEMAS,
+    MOTOR_STATUS
 };
 
 class ObservabilityDump

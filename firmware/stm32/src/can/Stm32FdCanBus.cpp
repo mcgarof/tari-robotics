@@ -54,22 +54,30 @@ bool Stm32FdCanBus::begin()
 
     HAL_GPIO_Init(GPIOB, &gpio);
 
-    // Classic CAN, 1 Mbit/s.
+    // Classic CAN, 250 kbit/s.
     //
     // FDCAN clock = 24 MHz
-    // Prescaler   = 3
-    // TQ clock    = 8 MHz
+    // Prescaler   = 12
+    // TQ clock    = 2 MHz
+    // TQ duration = 0.5 us
     //
     // 1 bit = Sync(1) + Seg1(5) + Seg2(2) = 8 TQ
-    // 8 MHz / 8 = 1 Mbit/s
+    // Bitrate = 2 MHz / 8 = 250 kbit/s
+    // Sample point = (1 + 5) / 8 = 75%
+    // SJW = 2 TQ
+
     handle_.Init.ClockDivider = FDCAN_CLOCK_DIV1;
     handle_.Init.FrameFormat = FDCAN_FRAME_CLASSIC;
     handle_.Init.Mode = FDCAN_MODE_NORMAL;
-    handle_.Init.AutoRetransmission = ENABLE;
+
+    // Keep automatic retransmission disabled until
+    // the transmission and recovery policy is defined.
+    handle_.Init.AutoRetransmission = DISABLE;
+
     handle_.Init.TransmitPause = DISABLE;
     handle_.Init.ProtocolException = DISABLE;
 
-    handle_.Init.NominalPrescaler = 3;
+    handle_.Init.NominalPrescaler = 12;
     handle_.Init.NominalSyncJumpWidth = 2;
     handle_.Init.NominalTimeSeg1 = 5;
     handle_.Init.NominalTimeSeg2 = 2;
@@ -119,13 +127,24 @@ bool Stm32FdCanBus::begin()
 bool Stm32FdCanBus::send(const CanFrame& frame)
 {
     if (frame.id > 0x7FF || frame.length > 8)
+    {
+        ++stats_.txInvalidFrameCount;
         return false;
+    }
+
+    if (HAL_FDCAN_GetTxFifoFreeLevel(&handle_) == 0)
+    {
+        ++stats_.txQueueFullCount;
+        return false;
+    }
 
     FDCAN_TxHeaderTypeDef header{};
 
     header.Identifier = frame.id;
     header.IdType = FDCAN_STANDARD_ID;
-    header.TxFrameType = FDCAN_DATA_FRAME;
+    header.TxFrameType = frame.remote
+        ? FDCAN_REMOTE_FRAME
+        : FDCAN_DATA_FRAME;
 
     header.DataLength = lengthToDlc(frame.length);
 
@@ -135,17 +154,63 @@ bool Stm32FdCanBus::send(const CanFrame& frame)
     header.TxEventFifoControl = FDCAN_NO_TX_EVENTS;
     header.MessageMarker = 0;
 
-    return HAL_FDCAN_AddMessageToTxFifoQ(
-               &handle_,
-               &header,
-               const_cast<uint8_t*>(frame.data)) == HAL_OK;
+    if (HAL_FDCAN_AddMessageToTxFifoQ(
+            &handle_,
+            &header,
+            const_cast<uint8_t*>(frame.data)) != HAL_OK)
+    {
+        ++stats_.txEnqueueErrorCount;
+        return false;
+    }
+
+    ++stats_.txQueuedCount;
+
+    return true;
+}
+
+void Stm32FdCanBus::updateRxFifoEvents()
+{
+    constexpr uint32_t kRxFifoEventMask =
+        FDCAN_FLAG_RX_FIFO0_FULL |
+        FDCAN_FLAG_RX_FIFO0_MESSAGE_LOST;
+
+    const uint32_t flags =
+        __HAL_FDCAN_GET_FLAG(
+            &handle_,
+            kRxFifoEventMask);
+
+    if (flags == 0)
+        return;
+
+    // Clear only the observed flags (write one to clear).
+    __HAL_FDCAN_CLEAR_FLAG(&handle_, flags);
+
+    if ((flags & FDCAN_FLAG_RX_FIFO0_FULL) != 0)
+    {
+        ++stats_.rxFifoFullEvents;
+    }
+
+    if ((flags & FDCAN_FLAG_RX_FIFO0_MESSAGE_LOST) != 0)
+    {
+        ++stats_.rxFifoLostEvents;
+    }
 }
 
 bool Stm32FdCanBus::receive(CanFrame& frame)
 {
-    if (HAL_FDCAN_GetRxFifoFillLevel(
+    updateRxFifoEvents();
+
+    const uint32_t fillLevel =
+        HAL_FDCAN_GetRxFifoFillLevel(
             &handle_,
-            FDCAN_RX_FIFO0) == 0)
+            FDCAN_RX_FIFO0);
+
+    if (fillLevel > stats_.rxFifoHighWatermark)
+    {
+        stats_.rxFifoHighWatermark = fillLevel;
+    }
+
+    if (fillLevel == 0)
     {
         return false;
     }
@@ -160,16 +225,22 @@ bool Stm32FdCanBus::receive(CanFrame& frame)
             &header,
             data) != HAL_OK)
     {
+        ++stats_.rxReadErrorCount;
         return false;
     }
+
+    ++stats_.rxFrameCount;
+    stats_.lastRxId = header.Identifier;
 
     if (header.IdType != FDCAN_STANDARD_ID ||
         header.RxFrameType != FDCAN_DATA_FRAME)
     {
+        ++stats_.rxRejectedFrameCount;
         return false;
     }
 
     frame.id = header.Identifier;
+    frame.remote = false;
 
     switch (header.DataLength)
     {
@@ -183,6 +254,7 @@ bool Stm32FdCanBus::receive(CanFrame& frame)
     case FDCAN_DLC_BYTES_7: frame.length = 7; break;
     case FDCAN_DLC_BYTES_8: frame.length = 8; break;
     default:
+        ++stats_.rxRejectedFrameCount;
         return false;
     }
 
@@ -190,4 +262,18 @@ bool Stm32FdCanBus::receive(CanFrame& frame)
         frame.data[i] = data[i];
 
     return true;
+}
+
+bool Stm32FdCanBus::getErrorCounters(
+    FDCAN_ErrorCountersTypeDef& counters)
+{
+    return HAL_FDCAN_GetErrorCounters(
+        &handle_, &counters) == HAL_OK;
+}
+
+bool Stm32FdCanBus::getProtocolStatus(
+    FDCAN_ProtocolStatusTypeDef& status)
+{
+    return HAL_FDCAN_GetProtocolStatus(
+        &handle_, &status) == HAL_OK;
 }

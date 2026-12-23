@@ -3,6 +3,27 @@
 #include <cstdint>
 #include "../safety/HealthState.h"
 
+struct OdescEncoderStatus
+{
+    bool received;
+    uint32_t lastUpdateMs;
+
+    bool fresh(uint32_t nowMs, uint32_t timeoutMs) const
+    {
+        return received && static_cast<uint32_t>(nowMs - lastUpdateMs) <= timeoutMs;
+    }
+};
+
+struct OdescIqStatus
+{
+    bool received = false;
+    uint32_t lastUpdateMs = 0;
+
+    // Raw ODESC axis coordinates, not normalized wheel coordinates.
+    float setpoint = 0.0f;
+    float measured = 0.0f;
+};
+
 struct OdescAxisStatus
 {
     bool heartbeatReceived = false;
@@ -10,6 +31,8 @@ struct OdescAxisStatus
 
     uint32_t axisError = 0;
     uint8_t axisState = 0;
+
+    OdescIqStatus iq;
 };
 
 struct OdescPowerStatus
@@ -18,7 +41,6 @@ struct OdescPowerStatus
     uint32_t lastUpdateMs = 0;
 
     float busVoltage = 0.0f;
-    float busCurrent = 0.0f;
 };
 
 struct OdescMotorStatus
@@ -97,6 +119,19 @@ inline HealthState getMotorHealth(
 
 inline bool isPowerStatusFresh(
     const OdescPowerStatus& status,
+    uint32_t nowMs,
+    uint32_t timeoutMs)
+{
+    if (!status.received)
+    {
+        return false;
+    }
+
+    return (nowMs - status.lastUpdateMs) <= timeoutMs;
+}
+
+inline bool isIqStatusFresh(
+    const OdescIqStatus& status,
     uint32_t nowMs,
     uint32_t timeoutMs)
 {

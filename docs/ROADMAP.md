@@ -1,87 +1,54 @@
 # TARI — Development Roadmap
 
-TARI (Teleoperated Autonomous Robotic Intelligence) is an experimental two-wheeled self-balancing robotics platform.
-
-Development follows an incremental approach, progressing from embedded control and safety to hardware integration, teleoperation, ROS 2 experimentation, and AI-enabled capabilities.
-
-This roadmap describes planned milestones and current development status. Dates and priorities may evolve as hardware integration progresses.
+The proposed **v0.2.0** release covers engineering observability and bench
+bring-up. [Hardware results and open safety checks](tari_hardware_bringup.md)
+define the scope of validation. Dynamic balancing is a separate milestone.
 
 ## Milestone 1 — Embedded Software Foundation
 
-**Status: Software baseline implemented; hardware validation pending**
+**Software verified.** STM32 firmware implements IMU acquisition, attitude
+estimation, balance control, safety states, control and command watchdogs,
+UART command validation and CAN motor control. Native tests and the
+[target build](../firmware/stm32/README.md#verification) cover this baseline.
 
-- [x] Modular STM32 firmware architecture
-- [x] CAN communication and ODESC motor-control software
-- [x] Motor status and heartbeat handling
-- [x] Attitude estimation and balance-control software
-- [x] Safety state management and watchdog logic
-- [x] Command validation and timeout handling
-- [x] Diagnostic and observability components
-- [x] Host-based automated unit tests
-- [x] Successful STM32 firmware build
-- [ ] Full validation on target hardware
-
-**Verification baseline:** 242 passing unit tests across 31 test suites.
+[Robot & Motor Status Observability](tari_status_observability_design.md)
+adds discoverable, read-only snapshots. The [Engineering Console](../software/engineering_console/README.md)
+supports session discovery, diagnostics, parameter tuning, Flight Recorder
+acquisition, visualization, comparison and capture archives.
 
 ## Milestone 2 — Hardware Bring-up
 
-**Status: Planned / in preparation**
+**Partially hardware-validated.** Bench work includes ODESC commissioning
+and axis mapping, real serial diagnostics, physical input checks, IMU alignment,
+static and dynamic pitch tests and yaw sign verification. B.1 adds per-axis
+IDLE retries and premature enable inhibition after a real disarm failure.
+The follow-up covered nominal zero-gain cycles. Fault recovery remains open.
 
-- [ ] Configure and calibrate the ODESC motor controller
-- [ ] Verify motor direction and torque response
-- [ ] Validate IMU communication and sensor measurements
-- [ ] Verify STM32-to-ODESC CAN communication
-- [ ] Validate motor-controller telemetry and fault reporting
-- [ ] Perform initial controlled motor actuation tests
-- [ ] Verify hardware safety behavior
+Next work covers drive safety, startup timing, Hall connector retention,
+IMU bias and alignment, accumulated yaw and CAN load and bitrate evaluation.
+See the [bring-up register](tari_hardware_bringup.md#open-work-and-safety-review)
+for the remaining evidence.
 
 ## Milestone 3 — System Integration and Balancing
 
-**Status: Planned**
-
-- [ ] Complete electrical wiring and mechanical integration
-- [ ] Develop PC-based configuration and diagnostic tools
-- [ ] Implement live telemetry visualization
-- [ ] Tune attitude estimation and balance-control parameters
-- [ ] Perform initial supported balancing experiments
-- [ ] Progress toward unsupported self-balancing
-- [ ] Validate watchdogs, fault handling, and safe-state transitions on hardware
+**Dynamic trials blocked.** Verify disarm under faults, pending CAN traffic,
+drive watchdogs, startup interlocks, communication reliability, actuator limits
+and electrical and mechanical protections before supported balancing.
+Record a separate safety review. Live telemetry, physical tuning and progression
+from supported to unsupported balance remain planned.
 
 ## Milestone 4 — High-Level Robotics and Telepresence
 
-**Status: Planned**
+**Software foundation implemented.** The [ROS 2 workspace](../software/ros2_ws/README.md)
+includes a reproducible Jazzy environment, robot description, RViz, simulated
+telemetry and configurable mock hardware for `ros2_control`.
 
-- [ ] Integrate a Linux-based high-level computer
-- [ ] Implement communication between Linux and STM32
-- [ ] Develop remote teleoperation interfaces
-- [ ] Integrate audio and video streaming
-- [ ] Experiment with ROS 2 integration
-- [ ] Develop robot telemetry and data collection capabilities
-- [ ] Validate communication-loss behavior
+Onboard Linux deployment, the physical STM32 motion interface, wheel odometry,
+remote control, audio/video streaming and communication-loss validation remain
+planned. Low-level safety must remain independent of the high-level computer.
 
 ## Milestone 5 — AI and Autonomous Capabilities
 
-**Status: Exploratory / planned**
-
-- [ ] Integrate an interactive AI assistant
-- [ ] Experiment with visual perception
-- [ ] Explore autonomous behaviors
-- [ ] Evaluate robotics data collection for AI experimentation
-- [ ] Investigate additional Physical AI capabilities
-
-## Engineering Principles
-
-Throughout development, TARI emphasizes:
-
-- Separation of low-level safety and high-level processing
-- Modular software architecture and testability
-- Observable and diagnosable behavior
-- Incremental hardware validation
-- Reproducible builds and automated tests
-- Safe behavior under communication failures
-
-## Current Focus
-
-The immediate priorities are ODESC configuration, motor calibration, IMU verification, and STM32-to-ODESC CAN integration.
-
-Physical balancing performance and complete system-level safety remain to be validated.
+**Exploratory.** Planned work includes perception, an interactive assistant,
+robotics data collection, autonomous behaviors and evaluation of Physical AI
+capabilities after the physical platform is stable.

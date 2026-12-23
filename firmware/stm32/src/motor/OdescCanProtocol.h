@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "../can/CanBus.h"
+#include "common/EnumValue.h"
 
 namespace OdescCanProtocol
 {
@@ -18,10 +19,23 @@ constexpr uint8_t kGetEncoderEstimates = 0x09;
 constexpr uint8_t kSetControllerModes = 0x0B;
 constexpr uint8_t kSetInputTorque = 0x0E;
 constexpr uint8_t kGetIq = 0x14;
-constexpr uint8_t kGetBusVoltageCurrent = 0x17;
+constexpr uint8_t kGetBusVoltage = 0x17;
 
-constexpr uint32_t kAxisStateIdle = 1;
-constexpr uint32_t kAxisStateClosedLoopControl = 8;
+// Requested states occupy a uint32_t payload. Heartbeats report one byte.
+#define TARI_ODESC_AXIS_STATES(X) \
+    X(Idle, IDLE, 1) \
+    X(ClosedLoopControl, CLOSED_LOOP_CONTROL, 8)
+
+#define TARI_AXIS_STATE_CODE(suffix, name, value) constexpr uint32_t kAxisState##suffix = value;
+TARI_ODESC_AXIS_STATES(TARI_AXIS_STATE_CODE)
+#undef TARI_AXIS_STATE_CODE
+
+#define TARI_AXIS_STATE_METADATA(suffix, name, value) {kAxisState##suffix, #name},
+inline constexpr EnumValue<uint8_t> kAxisStateValues[] = {
+    TARI_ODESC_AXIS_STATES(TARI_AXIS_STATE_METADATA)
+};
+#undef TARI_AXIS_STATE_METADATA
+#undef TARI_ODESC_AXIS_STATES
 
 struct Heartbeat
 {
@@ -35,10 +49,15 @@ struct EncoderEstimates
     float velocity;
 };
 
-struct BusVoltageCurrent
+struct Iq
+{
+    float setpoint;
+    float measured;
+};
+
+struct BusVoltage
 {
     float voltage;
-    float current;
 };
 
 inline void writeFloat32LE(
@@ -94,6 +113,48 @@ constexpr uint32_t makeCanId(
     return
         (static_cast<uint32_t>(nodeId) << 5) |
         commandId;
+}
+
+inline CanFrame makeRemoteRequestFrame(
+    uint8_t nodeId,
+    uint8_t commandId,
+    uint8_t requestedLength)
+{
+    CanFrame frame{
+        .id = makeCanId(nodeId, commandId),
+        .data = {},
+        .length = requestedLength,
+        .remote = true
+    };
+
+    return frame;
+}
+
+inline CanFrame makeGetEncoderEstimatesFrame(
+    uint8_t nodeId)
+{
+    return makeRemoteRequestFrame(
+        nodeId,
+        kGetEncoderEstimates,
+        8);
+}
+
+inline CanFrame makeGetBusVoltageFrame(
+    uint8_t nodeId)
+{
+    return makeRemoteRequestFrame(
+        nodeId,
+        kGetBusVoltage,
+        8);
+}
+
+inline CanFrame makeGetIqFrame(
+    uint8_t nodeId)
+{
+    return makeRemoteRequestFrame(
+        nodeId,
+        kGetIq,
+        8);
 }
 
 inline CanFrame makeSetInputTorqueFrame(
@@ -184,27 +245,51 @@ inline bool parseEncoderEstimates(
     return true;
 }
 
-inline bool parseBusVoltageCurrent(
+inline bool parseBusVoltage(
     const CanFrame& frame,
     uint8_t expectedNodeId,
-    BusVoltageCurrent& bus)
+    BusVoltage& bus)
 {
     if (frame.id != makeCanId(
             expectedNodeId,
-            kGetBusVoltageCurrent))
+            kGetBusVoltage))
     {
         return false;
     }
 
-    if (frame.length < 8)
+    if (frame.remote || frame.length != 8)
     {
         return false;
     }
 
-    bus.voltage =
+    // ODrive firmware 0.5.1 provides only bus voltage.
+    // The remaining four bytes are unused.
+    bus.voltage = readFloat32LE(frame.data);
+
+    return true;
+}
+
+inline bool parseIq(
+    const CanFrame& frame,
+    uint8_t expectedNodeId,
+    Iq& iq)
+{
+    if (frame.id != makeCanId(
+            expectedNodeId,
+            kGetIq))
+    {
+        return false;
+    }
+
+    if (frame.remote || frame.length != 8)
+    {
+        return false;
+    }
+
+    iq.setpoint =
         readFloat32LE(frame.data);
 
-    bus.current =
+    iq.measured =
         readFloat32LE(frame.data + 4);
 
     return true;

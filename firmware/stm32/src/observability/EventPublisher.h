@@ -59,6 +59,12 @@ public:
         return nextSequence_;
     }
 
+    // Advance past a reported gap, without consuming the next event.
+    void markLossReported(uint32_t oldestAvailableSequence)
+    {
+        nextSequence_ = oldestAvailableSequence;
+    }
+
     void markPublished(const Event& event)
     {
         nextSequence_ = event.sequence + 1;

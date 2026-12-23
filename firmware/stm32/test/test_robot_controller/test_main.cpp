@@ -529,6 +529,96 @@ void test_control_fault_disables_motors()
         0.0001f, 0.0f, output.rightTorque);
 }
 
+void test_update_control_params_in_idle()
+{
+    ControlParams params{
+        .kpBalance = 2.0f,
+        .kdBalance = 0.5f,
+        .kpSpeed = 0.0f,
+        .kiSpeed = 0.0f,
+        .maxSpeedIntegralTorque = 0.0f,
+        .kpYaw = 0.0f,
+        .kdYaw = 0.0f,
+        .wheelRadius = 0.5f,
+        .maxTorque = 100.0f
+    };
+
+    RobotController controller(params);
+
+    RobotState state{};
+    MotionCommand command{};
+
+    SafetyStatus safety{
+        .imu = HealthState::OK,
+        .motorController = HealthState::OK,
+        .tiltExceeded = false,
+        .enableRequested = false,
+        .resetRequested = false
+    };
+
+    // Transition from BOOT to IDLE.
+    controller.update(state, command, safety, 0.01f);
+
+    TEST_ASSERT_EQUAL_INT(
+        static_cast<int>(RobotMode::IDLE),
+        static_cast<int>(controller.mode()));
+
+    ControlParams requested{};
+    requested.kpBalance = 12.5f;
+    requested.kdBalance = 0.8f;
+
+    const bool result = controller.updateControlParams(
+        requested,
+        (1u << 0) | (1u << 1));
+
+    TEST_ASSERT_TRUE(result);
+
+    // Verify updated parameters.
+    TEST_ASSERT_EQUAL_FLOAT(
+        12.5f, controller.controlParams().kpBalance);
+
+    TEST_ASSERT_EQUAL_FLOAT(
+        0.8f, controller.controlParams().kdBalance);
+
+    // Verify unchanged parameters.
+    TEST_ASSERT_EQUAL_FLOAT(
+        params.wheelRadius,
+        controller.controlParams().wheelRadius);
+
+    TEST_ASSERT_EQUAL_FLOAT(
+        params.maxTorque,
+        controller.controlParams().maxTorque);
+}
+
+void test_update_control_params_rejected_in_boot()
+{
+    ControlParams params{
+        .kpBalance = 2.0f,
+        .kdBalance = 0.5f,
+        .kpSpeed = 0.0f,
+        .kiSpeed = 0.0f,
+        .maxSpeedIntegralTorque = 0.0f,
+        .kpYaw = 0.0f,
+        .kdYaw = 0.0f,
+        .wheelRadius = 0.5f,
+        .maxTorque = 100.0f
+    };
+
+    RobotController controller(params);
+
+    ControlParams requested{};
+    requested.kpBalance = 12.5f;
+
+    const bool result = controller.updateControlParams(
+        requested, 1u << 0);
+
+    TEST_ASSERT_FALSE(result);
+
+    // Parameters must remain unchanged.
+    TEST_ASSERT_EQUAL_FLOAT(
+        params.kpBalance,
+        controller.controlParams().kpBalance);
+}
 
 int main()
 {
@@ -543,6 +633,8 @@ int main()
     RUN_TEST(test_control_params_rejected_while_active);
     RUN_TEST(test_control_params_rejected_during_boot);
     RUN_TEST(test_control_fault_disables_motors);
+    RUN_TEST(test_update_control_params_in_idle);
+    RUN_TEST(test_update_control_params_rejected_in_boot);
 
     return UNITY_END();
 }

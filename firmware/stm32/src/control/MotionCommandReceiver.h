@@ -17,6 +17,9 @@ public:
         uint8_t byte,
         MotionCommandProtocol::Packet& packet);
 
+    // Discard an in-progress frame without forgetting accepted sequences.
+    void discardPartialFrame();
+
     void reset();
 
 private:

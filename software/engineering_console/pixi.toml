@@ -1,0 +1,46 @@
+[workspace]
+name = "tari-engineering-console"
+version = "0.1.0"
+authors = ["Marco Garofoli"]
+channels = ["conda-forge"]
+platforms = ["linux-64", "linux-aarch64"]
+
+[tasks]
+
+[dependencies]
+python = "3.12.*"
+fastapi = ">=0.165.0,<0.166"
+uvicorn = ">=0.55.0,<0.56"
+pyserial = ">=3.5,<4"
+pydantic = ">=2.14.4,<3"
+
+[feature.dev.dependencies]
+nodejs = "22.*"
+pytest = "*"
+httpx = "*"
+ruff = "*"
+pytest-asyncio = ">=1.5.0,<2"
+
+[feature.dev.tasks]
+test-backend = { cmd = "python -m pytest", cwd = "backend" }
+lint-backend = { cmd = "ruff check .", cwd = "backend" }
+format-backend = { cmd = "ruff format .", cwd = "backend" }
+format-check-backend = { cmd = "ruff format --check .", cwd = "backend" }
+install-frontend = { cmd = "npm ci", cwd = "frontend" }
+dev-frontend = { cmd = "npm run dev", cwd = "frontend" }
+typecheck-frontend = { cmd = "npm run typecheck", cwd = "frontend" }
+test-frontend = { cmd = "npm test", cwd = "frontend" }
+build-frontend = { cmd = "npm run build", cwd = "frontend" }
+generate-api = { cmd = "npm run generate-api", cwd = "frontend" }
+check-api = { cmd = "npm run check-api", cwd = "frontend" }
+
+[environments]
+default = { solve-group = "default" }
+dev = { features = ["dev"], solve-group = "default" }
+
+[activation.env]
+PYTHONNOUSERSITE = "1"
+PYTHONPATH = ""
+
+[pypi-dependencies]
+tari-engineering = { path = "./backend", editable = true }

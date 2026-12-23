@@ -1,0 +1,4 @@
+tari_telemetry_monitor:
+  ros__parameters:
+    history_depth: 1
+    startup_trace_enabled: false

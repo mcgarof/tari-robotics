@@ -16,6 +16,13 @@ constexpr float kMinTrustedAccelNormSquared =
 
 constexpr float kMaxTrustedAccelNormSquared =
     kMaxTrustedAccel * kMaxTrustedAccel;
+
+// REP-103: X forward, Y left, Z up. Positive pitch about +Y leans forward.
+// REP-145: upright specific force is +g on Z. For pure pitch, ax = -g sin(pitch).
+float accelerometerPitch(const ImuSample& sample)
+{
+    return std::atan2(-sample.accelX, sample.accelZ);
+}
 }
 
 AttitudeEstimator::AttitudeEstimator(float timeConstant)
@@ -42,9 +49,7 @@ AttitudeState AttitudeEstimator::update(
         if (accelNormSquared >= kMinTrustedAccelNormSquared &&
             accelNormSquared <= kMaxTrustedAccelNormSquared)
         {
-            pitch_ = std::atan2(
-                sample.accelX,
-                sample.accelZ);
+            pitch_ = accelerometerPitch(sample);
 
             initialized_ = true;
         }
@@ -62,8 +67,7 @@ AttitudeState AttitudeEstimator::update(
         if (accelNormSquared >= kMinTrustedAccelNormSquared &&
             accelNormSquared <= kMaxTrustedAccelNormSquared)
         {
-            const float accelPitch =
-                std::atan2(sample.accelX, sample.accelZ);
+            const float accelPitch = accelerometerPitch(sample);
 
             const float alpha =
                 timeConstant_ / (timeConstant_ + dt);

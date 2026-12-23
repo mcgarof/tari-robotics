@@ -1,5 +1,6 @@
 #include "RobotController.h"
 #include "ControlParamsValidator.h"
+#include "ControlParamsMerger.h"
 
 RobotController::RobotController(const ControlParams& controlParams)
     : balanceController_(controlParams)
@@ -12,9 +13,17 @@ ActuatorCommand RobotController::update(
     const SafetyStatus& safetyStatus,
     float dt)
 {
-    const RobotMode currentMode =
-        safetyManager_.update(safetyStatus);
+    return updateWithCommandProvider(
+        state, safetyStatus, dt,
+        [&command](RobotMode) { return command; });
+}
 
+ActuatorCommand RobotController::computeActuatorCommand(
+    const RobotState& state,
+    const MotionCommand& command,
+    RobotMode currentMode,
+    float dt)
+{
     if (currentMode == RobotMode::ACTIVE &&
         previousMode_ != RobotMode::ACTIVE)
     {
@@ -76,6 +85,27 @@ bool RobotController::setControlParams(
 
     balanceController_.setParams(params);
     return true;
+}
+
+bool RobotController::updateControlParams(
+    const ControlParams& requested,
+    uint16_t mask)
+{
+    if (mode() != RobotMode::IDLE)
+        return false;
+
+    ControlParams updated{};
+
+    if (!mergeControlParams(
+            controlParams(),
+            requested,
+            mask,
+            updated))
+    {
+        return false;
+    }
+
+    return setControlParams(updated);
 }
 
 const ControlParams& RobotController::controlParams() const

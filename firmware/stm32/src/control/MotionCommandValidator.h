@@ -14,6 +14,7 @@ public:
     explicit MotionCommandValidator(const MotionCommandLimits& limits);
 
     bool valid(const MotionCommandProtocol::Packet& packet) const;
+    bool valid(float velocity, float steering) const;
 
 private:
     MotionCommandLimits limits_;

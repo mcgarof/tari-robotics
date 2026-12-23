@@ -8,6 +8,7 @@ struct CanFrame
     uint32_t id;
     uint8_t data[8];
     std::size_t length;
+    bool remote{false};
 };
 
 class CanBus

@@ -152,6 +152,19 @@ void test_serialize_event()
         length);
 }
 
+void test_event_wire_limits_and_buffer_bounds()
+{
+    const Event event{UINT32_MAX, UINT32_MAX,
+        static_cast<EventId>(UINT16_MAX), static_cast<EventSeverity>(UINT8_MAX)};
+    constexpr char expected[] = "E,1,4294967295,4294967295,65535,255\n";
+    char buffer[sizeof(expected)]{};
+    TEST_ASSERT_EQUAL_UINT(sizeof(expected) - 1, serializeEvent(event, buffer, sizeof(buffer)));
+    TEST_ASSERT_EQUAL_STRING(expected, buffer);
+    TEST_ASSERT_EQUAL_UINT(0, serializeEvent(event, buffer, sizeof(buffer) - 1));
+    TEST_ASSERT_EQUAL_UINT(0, serializeEvent(event, buffer, 0));
+    TEST_ASSERT_EQUAL_UINT(0, serializeEvent(event, nullptr, sizeof(buffer)));
+}
+
 int main(int argc, char** argv)
 {
     UNITY_BEGIN();
@@ -162,6 +175,7 @@ int main(int argc, char** argv)
     RUN_TEST(test_zero_buffer_size);
     RUN_TEST(test_serialize_slow_sample);
     RUN_TEST(test_serialize_event);
+    RUN_TEST(test_event_wire_limits_and_buffer_bounds);
 
     return UNITY_END();
 }

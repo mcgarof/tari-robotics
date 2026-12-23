@@ -33,8 +33,13 @@ bool MotionCommandReceiver::pushByte(
     return true;
 }
 
-void MotionCommandReceiver::reset()
+void MotionCommandReceiver::discardPartialFrame()
 {
     parser_.reset();
+}
+
+void MotionCommandReceiver::reset()
+{
+    discardPartialFrame();
     sequenceTracker_.reset();
 }

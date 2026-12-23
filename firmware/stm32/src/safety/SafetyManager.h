@@ -11,6 +11,7 @@ public:
     RobotMode update(const SafetyStatus& status);
 
     RobotMode mode() const;
+    bool enableReleaseRequired() const { return enableReleaseRequired_; }
 
     void reset();
 
